@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>دردشة عامة — خلفية سوداء نص أخضر</title>
+<style>
+  :root{--bg:#000;--fg:limegreen;--panel: rgba(0,128,0,0.06);}
+  *{box-sizing:border-box}
+  html,body{height:100%;margin:0;font-family: Tahoma,"Segoe UI",Arial,sans-serif;background:var(--bg);color:var(--fg)}
+  .center-wrap{height:100%;display:flex;align-items:center;justify-content:center;padding:20px;}
+  .card{background:rgba(0,0,0,0.6);border:1px solid rgba(0,255,0,0.08);padding:18px;width:100%;max-width:760px;border-radius:10px;box-shadow:0 6px 18px rgba(0,0,0,0.6);}
+  h1{margin:0 0 12px;font-size:20px;text-align:center}
+  label{display:block;margin:8px 0 4px;font-size:14px}
+  input[type="text"],input[type="file"]{width:100%;padding:10px;background:transparent;color:var(--fg);border:1px solid rgba(0,255,0,0.18);border-radius:6px;outline:none}
+  input[type="text"]::placeholder{color:rgba(0,255,0,0.4)}
+  .row{display:flex;gap:10px;align-items:center}
+  .row.col{flex-direction:column}
+  button{padding:10px 14px;background:var(--fg);color:#000;border:none;border-radius:6px;cursor:pointer;font-weight:600}
+  button.secondary{background:transparent;color:var(--fg);border:1px solid rgba(0,255,0,0.18)}
+  .app{display:grid;grid-template-columns:260px 1fr;gap:12px;padding:12px;height:100vh;align-items:start}
+  .sidebar{border:1px solid rgba(0,255,0,0.08);background:rgba(0,0,0,0.5);padding:12px;border-radius:8px;height:calc(100vh - 24px);overflow:auto}
+  .main{border:1px solid rgba(0,255,0,0.08);background:rgba(0,0,0,0.5);padding:12px;border-radius:8px;height:calc(100vh - 24px);display:flex;flex-direction:column}
+  .user-item{display:flex;gap:10px;align-items:center;padding:8px;border-radius:6px;margin-bottom:6px;background:transparent}
+  .avatar{width:44px;height:44px;border-radius:6px;flex:0 0 44px;object-fit:cover;border:1px solid rgba(0,255,0,0.12)}
+  .user-name{font-weight:700}
+  .chat-window{flex:1;overflow:auto;padding:10px;border-radius:6px;background:rgba(0,0,0,0.6);border:1px dashed rgba(0,255,0,0.04)}
+  .msg{display:flex;gap:10px;margin-bottom:10px;align-items:flex-start}
+  .msg.me{flex-direction:row-reverse}
+  .msg .txt{padding:8px 10px;border-radius:8px;background:rgba(0,255,0,0.06);max-width:70%}
+  .msg .meta{font-size:12px;color:rgba(0,255,0,0.7);margin-bottom:6px}
+  .composer{display:flex;gap:8px;margin-top:10px;align-items:center}
+  .composer input[type="text"]{flex:1;padding:10px;border-radius:6px;border:1px solid rgba(0,255,0,0.08);background:transparent;color:var(--fg)}
+  .small{font-size:13px;color:rgba(0,255,0,0.65)}
+  @media(max-width:860px){.app{grid-template-columns:1fr}.sidebar{order:2;height:auto}.main{order:1;height:auto}}
+</style>
+</head>
+<body>
+
+<!-- شاشة التسجيل -->
+<div id="signup" class="center-wrap">
+  <div class="card">
+    <h1>أدخل اسمك وصورتك للانضمام</h1>
+    <div class="row col">
+      <label>الاسم (مرة واحدة فقط)</label>
+      <input id="nameInput" type="text" placeholder="اكتب اسمك هنا..." maxlength="30" />
+      <label>صورة حسابك (اختياري)</label>
+      <input id="imgInput" type="file" accept="image/*" />
+      <div style="display:flex;gap:10px;align-items:center;margin-top:8px;">
+        <img id="preview" src="" alt="preview" style="width:64px;height:64px;border-radius:8px;display:none;border:1px solid rgba(0,255,0,0.12);object-fit:cover"/>
+        <div style="flex:1"><div class="small">الاسم يُحفظ ولن يسمح بالتكرار أو الأسماء الشبيهة.</div></div>
+        <div style="display:flex;flex-direction:column;gap:6px;">
+          <button id="saveBtn">حفظ الاسم</button>
+          <button id="clearLocal" class="secondary">مسح بيانات محلية</button>
+        </div>
+      </div>
+      <div id="error" class="small" style="color:#ff6b6b;margin-top:8px;display:none"></div>
+    </div>
+  </div>
+</div>
+
+<!-- واجهة الدردشة -->
+<div id="app" class="app" style="display:none">
+  <aside class="sidebar">
+    <h3 style="margin-top:0">المستخدمون المتصلون (محليًا)</h3>
+    <div id="usersList"></div>
+    <hr style="border-color: rgba(0,255,0,0.06)">
+    <div class="small">اسمك ثابت: <span id="myName" style="font-weight:700"></span></div>
+  </aside>
+  <main class="main">
+    <h3 style="margin:0 0 8px 0">دردشة عامة</h3>
+    <div id="chatWindow" class="chat-window" aria-live="polite"></div>
+    <div class="composer">
+      <input id="messageInput" type="text" placeholder="اكتب رسالتك هنا..." />
+      <button id="sendBtn">إرسال</button>
+    </div>
+    <div style="margin-top:8px" class="small">الرسائل تظهر للجميع عبر الخادم.</div>
+  </main>
+</div>
+
+<script>
+/* ---- التخزين المحلي ---- */
+const storage = {
+  getUsers(){ return JSON.parse(localStorage.getItem('chat_users')||'[]'); },
+  setUsers(u){ localStorage.setItem('chat_users', JSON.stringify(u)); },
+  getChat(){ return JSON.parse(localStorage.getItem('chat_public')||'[]'); },
+  setChat(c){ localStorage.setItem('chat_public', JSON.stringify(c)); },
+  setMe(name,img){ localStorage.setItem('chat_me', JSON.stringify({name,img})); },
+  getMe(){ return JSON.parse(localStorage.getItem('chat_me')||'null'); },
+  clearAll(){ localStorage.clear(); }
+};
+
+function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+
+/* ---- التسجيل ---- */
+const signup=document.getElementById('signup');
+const nameInput=document.getElementById('nameInput');
+const imgInput=document.getElementById('imgInput');
+const preview=document.getElementById('preview');
+const saveBtn=document.getElementById('saveBtn');
+const clearLocal=document.getElementById('clearLocal');
+const errorEl=document.getElementById('error');
+
+let selectedImageData=null;
+imgInput.addEventListener('change',e=>{
+  const f=e.target.files[0];
+  if(!f){preview.style.display='none';selectedImageData=null;return;}
+  const r=new FileReader();
+  r.onload=()=>{selectedImageData=r.result;preview.src=selectedImageData;preview.style.display='block';};
+  r.readAsDataURL(f);
+});
+clearLocal.addEventListener('click',()=>{storage.clearAll();location.reload();});
+saveBtn.addEventListener('click',()=>{
+  const raw=nameInput.value.trim();
+  if(!raw){showError('اكتب اسمك أولا');return;}
+  const users=storage.getUsers();
+  users.push({name:raw,img:selectedImageData,joined:Date.now()});
+  storage.setUsers(users);
+  storage.setMe(raw,selectedImageData);
+  openApp();
+});
+function showError(t){errorEl.style.display='block';errorEl.textContent=t;setTimeout(()=>errorEl.style.display='none',4000);}
+
+/* ---- التطبيق ---- */
+const app=document.getElementById('app');
+const usersList=document.getElementById('usersList');
+const chatWindow=document.getElementById('chatWindow');
+const sendBtn=document.getElementById('sendBtn');
+const messageInput=document.getElementById('messageInput');
+const myNameSpan=document.getElementById('myName');
+
+function openApp(){
+  signup.style.display='none';app.style.display='grid';renderUsers();renderChat();
+  const me=storage.getMe();if(me) myNameSpan.textContent=me.name;
+}
+if(storage.getMe()){openApp();}
+
+/* ---- عرض المستخدمين ---- */
+function renderUsers(){
+  const users=storage.getUsers();usersList.innerHTML='';
+  if(users.length===0){usersList.innerHTML='<div class="small">لا يوجد مستخدمون محليًا</div>';return;}
+  users.forEach(u=>{
+    const div=document.createElement('div');div.className='user-item';
+    div.innerHTML=`<img class="avatar" src="${u.img||''}" alt="avatar"/><div><div class="user-name">${escapeHtml(u.name)}</div></div>`;
+    usersList.appendChild(div);
+  });
+}
+
+/* ---- عرض الرسائل ---- */
+function renderChat(){
+  const chat=storage.getChat();chatWindow.innerHTML='';
+  chat.forEach(m=>{
+    const me=storage.getMe()?.name||'';const isMe=(m.user===me);
+    const div=document.createElement('div');div.className='msg'+(isMe?' me':'');
+    div.innerHTML=`<div><div class="meta">${escapeHtml(m.user)} • ${new Date(m.time).toLocaleTimeString()}</div><div class="txt">${escapeHtml(m.text)}</div></div>`;
+    chatWindow.appendChild(div);
+  });
+  chatWindow.scrollTop=chatWindow.scrollHeight;
+}
+</script>
+
+<!-- 🔌 دمج Socket.IO -->
+<script src="/socket.io/socket.io.js"></script>
+<script>
+  const socket=io();
+
+  // استقبال الرسائل من الخادم
+  socket.on('newMessage',msg=>{
+    const chat=storage.getChat();chat.push(msg);storage.setChat(chat);renderChat();
+  });
+
+  // إرسال رسالة
+  function sendMessage(){
+    const txt=messageInput.value.trim();if(!txt) return;
+    const me=storage.getMe();if(!me){alert('سجل اسمك أولاً');return;}
+    const msg={user:me.name,text:txt,time:Date.now()};
+    socket.emit('sendMessage',msg);
+    messageInput.value='';
+  }
+  sendBtn.addEventListener('click',sendMessage);
+  messageInput.addEventListener('keydown',e=>{if(e.key==='Enter')sendMessage();});
+</script>
+
+</body>
+</html>
